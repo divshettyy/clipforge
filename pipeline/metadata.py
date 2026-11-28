@@ -248,9 +248,14 @@ def generate_metadata(job_dir, slug=None, goal="funnel"):
         _dump_json(clips_path, clips)
         return clip
 
+    # One flaky LLM call must not discard the metadata already generated for the
+    # other clips, so failures are isolated per clip and persisted regardless.
     for clip in clips:
         if isinstance(clip, dict):
-            _one(job_dir, clip, goal, source_url, source_title)
+            try:
+                _one(job_dir, clip, goal, source_url, source_title)
+            except Exception as exc:  # noqa: BLE001
+                clip["youtube_error"] = str(exc)[:200]
     _dump_json(clips_path, clips)
     return clips
 
