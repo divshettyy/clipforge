@@ -154,6 +154,24 @@ def _ends_clean(end, segments, tol=0.75):
     return text[-1:] in ".?!\"')”»"
 
 
+def _opens_with_hook(start, segments, window=4.0):
+    """True if the first words of the clip are a classic short-form hook: a
+    question, or a concrete number/stat, spoken within the first `window` s.
+    These openings hold viewers through the swipe decision. Returns False when
+    there is no transcript signal."""
+    first = None
+    for seg in segments:
+        s0 = float(seg.get("start", 0.0))
+        e0 = float(seg.get("end", s0))
+        if e0 > start and s0 < start + window and (first is None or s0 < float(first.get("start", 0.0))):
+            first = seg
+    if first is None:
+        return False
+    text = (first.get("text") or "").strip()
+    head = text[:90]
+    return "?" in head or any(ch.isdigit() for ch in head)
+
+
 def _adjust_score(llm_score, stats):
     """Blend the model's score with measured delivery: heavy dead air or a very
     slow pace costs points (viewers swipe), a brisk conversational pace earns a
@@ -167,6 +185,8 @@ def _adjust_score(llm_score, stats):
         adj -= 4
     if stats.get("clean_end") is False:
         adj -= 3
+    if stats.get("hook"):
+        adj += 2
     if stats["wps"] < 1.2:
         adj -= 5
     elif 2.2 <= stats["wps"] <= 3.8:
@@ -356,6 +376,7 @@ def pick_highlights(job_dir: str, n: int = 6, guidance: str = "") -> list:
         stats = _speech_stats(start, end, transcript.get("segments", []))
         clean_end = _ends_clean(end, transcript.get("segments", []))
         stats["clean_end"] = clean_end
+        stats["hook"] = _opens_with_hook(start, transcript.get("segments", []))
         clips.append({
             "slug": slug,
             "title": title,
@@ -369,6 +390,7 @@ def pick_highlights(job_dir: str, n: int = 6, guidance: str = "") -> list:
             "dead_air": stats["dead_air"],
             "lead_in": stats["lead_in"],
             "clean_end": clean_end,
+            "hook_open": stats["hook"],
             "start": round(start, 2),
             "end": round(end, 2),
             "render": {

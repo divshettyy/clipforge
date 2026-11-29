@@ -5,6 +5,8 @@ file as the tool evolves.
 
 ## Unreleased
 
+- **Hook-opening signal**: clips whose first ~4 s open with a question or a concrete number get +2 score and report `hook_open`. 5 new tests.
+
 - **Clean-ending signal**: clips now report `clean_end`; picks that stop mid-sentence (last transcript segment runs past the cut or lacks terminal punctuation) lose 3 score points. Unpunctuated transcripts are unaffected. 4 new tests.
 
 - **Truncation-proof highlight parsing**: if the model's reply is cut off mid-array (token limit), complete picks are now salvaged instead of failing the job. Over-long picks are trimmed to the last transcript segment end within 60 s rather than a hard mid-word cut. 3 new tests.
