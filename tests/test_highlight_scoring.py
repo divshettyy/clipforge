@@ -36,6 +36,14 @@ class CleanEndTests(unittest.TestCase):
     def test_mid_sentence(self):
         self.assertFalse(h._ends_clean(12.0, self.segs))
 
+    def test_blank_trailing_segment_is_ignored(self):
+        segs = [{"start": 0, "end": 5, "text": "A finished thought."},
+                {"start": 5, "end": 6, "text": "  "}]
+        self.assertTrue(h._ends_clean(5.5, segs))
+        segs2 = [{"start": 0, "end": 5, "text": "An unfinished"}, {"start": 5, "end": 6, "text": ""},
+                 {"start": 6, "end": 7, "text": "Done."}]
+        self.assertFalse(h._ends_clean(5.8, segs2))
+
     def test_no_punctuation_is_no_signal(self):
         self.assertTrue(h._ends_clean(3.0, [{"start": 0, "end": 9, "text": "no marks here"}]))
 

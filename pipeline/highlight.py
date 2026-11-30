@@ -142,6 +142,8 @@ def _ends_clean(end, segments, tol=0.75):
     last = None
     for seg in segments:
         s0 = float(seg.get("start", 0.0))
+        if not (seg.get("text") or "").strip():
+            continue   # blank/music segments say nothing about sentence completion
         if s0 < end and (last is None or s0 > float(last.get("start", 0.0))):
             last = seg
     if last is None:

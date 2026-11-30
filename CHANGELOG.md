@@ -5,6 +5,8 @@ file as the tool evolves.
 
 ## Unreleased
 
+- **Clean-ending fix**: blank/music transcript segments no longer count as the "last segment" when judging whether a clip ends on a finished sentence (they caused false mid-sentence penalties). 1 new test.
+
 - **Hook-opening signal**: clips whose first ~4 s open with a question or a concrete number get +2 score and report `hook_open`. 5 new tests.
 
 - **Clean-ending signal**: clips now report `clean_end`; picks that stop mid-sentence (last transcript segment runs past the cut or lacks terminal punctuation) lose 3 score points. Unpunctuated transcripts are unaffected. 4 new tests.
