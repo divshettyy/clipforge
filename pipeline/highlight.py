@@ -189,6 +189,16 @@ def _adjust_score(llm_score, stats):
         adj -= 3
     if stats.get("hook"):
         adj += 2
+    dur = stats.get("duration")
+    if dur is not None:
+        # Short-form sweet spot is ~20-60 s: sub-12 s clips rarely land a
+        # payoff, and very long ones bleed retention.
+        if dur < 12:
+            adj -= 4
+        elif dur > 75:
+            adj -= 3
+        elif 20 <= dur <= 60:
+            adj += 2
     if stats["wps"] < 1.2:
         adj -= 5
     elif 2.2 <= stats["wps"] <= 3.8:
@@ -378,6 +388,7 @@ def pick_highlights(job_dir: str, n: int = 6, guidance: str = "") -> list:
         stats = _speech_stats(start, end, transcript.get("segments", []))
         clean_end = _ends_clean(end, transcript.get("segments", []))
         stats["clean_end"] = clean_end
+        stats["duration"] = end - start
         stats["hook"] = _opens_with_hook(start, transcript.get("segments", []))
         clips.append({
             "slug": slug,
