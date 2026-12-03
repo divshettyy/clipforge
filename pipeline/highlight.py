@@ -156,6 +156,13 @@ def _ends_clean(end, segments, tol=0.75):
     return text[-1:] in ".?!\"')”»"
 
 
+# Pattern-interrupt openers that reliably hold viewers past the swipe decision.
+_HOOK_PHRASES = re.compile(
+    r"\b(nobody (?:tells|talks|knows)|no one (?:tells|talks|knows)|the (?:truth|secret|biggest mistake)"
+    r"|stop (?:doing|using|saying)|never (?:do|say|use)|here'?s (?:why|how|the)|what if|"
+    r"you(?:'re| are) (?:doing|wrong)|most people|this (?:changed|will change))\b", re.I)
+
+
 def _opens_with_hook(start, segments, window=4.0):
     """True if the first words of the clip are a classic short-form hook: a
     question, or a concrete number/stat, spoken within the first `window` s.
@@ -171,7 +178,7 @@ def _opens_with_hook(start, segments, window=4.0):
         return False
     text = (first.get("text") or "").strip()
     head = text[:90]
-    return "?" in head or any(ch.isdigit() for ch in head)
+    return "?" in head or any(ch.isdigit() for ch in head) or bool(_HOOK_PHRASES.search(head))
 
 
 def _adjust_score(llm_score, stats):
