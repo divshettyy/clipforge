@@ -28,6 +28,7 @@ PORT = int(os.environ.get("CLIPFORGE_RESOLVE_PORT", "8765"))
 PROJECT_NAME = "ClipForge"
 DEFAULT_TIMELINE = "ClipForge"
 RES_W, RES_H = "1080", "1920"
+MAX_BODY_BYTES = 1_048_576
 
 # Optional shared-secret auth. The bridge binds 0.0.0.0 (WSL cannot reach a
 # Windows-side localhost-only listener), so anything on the same network/VLAN
@@ -181,8 +182,8 @@ def do_import(paths, timeline_name):
     if not isinstance(paths, list) or not paths:
         return {"ok": False, "error": "no paths provided"}
 
-    # Keep only paths that exist on this (Windows) host.
-    existing = [p for p in paths if isinstance(p, str) and os.path.exists(p)]
+    # Keep only regular files that exist on this (Windows) host.
+    existing = [p for p in paths if isinstance(p, str) and os.path.isfile(p)]
     missing = [p for p in paths if p not in existing]
     if not existing:
         return {"ok": False,
@@ -316,11 +317,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "not found: %s" % self.path})
             return
 
-        # Read the body.
+        # Read the body (capped at MAX_BODY_BYTES).
         try:
             length = int(self.headers.get("Content-Length", "0") or "0")
         except (TypeError, ValueError):
             length = 0
+        if length > MAX_BODY_BYTES:
+            self._send_json(413, {"ok": False, "error": "request body too large"})
+            return
         try:
             raw = self.rfile.read(length) if length > 0 else b""
         except Exception as exc:

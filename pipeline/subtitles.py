@@ -95,12 +95,20 @@ def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
 
 
 def write_ass(job_dir: str, clip: dict, index: int = 1) -> str:
-    """Write the 4-word karaoke-style ASS (same look as burned captions)."""
+    """Write the burn-in ASS (honoring clip['render'] caption options)."""
     start = float(clip["start"]); end = float(clip["end"])
     transcript = _load_transcript(job_dir)
     clips_dir = os.path.join(job_dir, "clips")
     os.makedirs(clips_dir, exist_ok=True)
     slug = clip.get("slug") or ("clip%02d" % index)
     out_path = os.path.join(clips_dir, "%s.ass" % slug)
-    _render._build_ass(transcript, start, end, out_path)
+    render = clip.get("render") or {}
+    style = (render.get("caption_style") or "word-pop").strip()
+    emphasis = bool(render.get("caption_emphasis", False))
+    emoji = bool(render.get("caption_emoji", False))
+    aspect = (render.get("aspect") or "9:16").strip()
+    w, h = _render.aspect_dims(aspect)
+    _render._build_ass(transcript, start, end, out_path,
+                       style=style, w=w, h=h,
+                       emphasis=emphasis, emoji=emoji)
     return out_path

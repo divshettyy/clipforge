@@ -491,7 +491,7 @@ function mediaUrl(file, bust){
 function metaLine(render){
   return (render.mode||"blurpad")
     + (render.captions?" · captions":"")
-    + (render.audio?" · enhanced":"")
+    + (render.audio==="enhance"||render.audio===true?" · enhanced":"")
     + (render.lut?(" · "+String(render.lut).replace(/\.cube$/i,"")):"")
     + (render.music?" · music":"")
     + (render.speed&&render.speed!==1?(" · "+render.speed+"x"):"")
@@ -599,7 +599,7 @@ function buildStudioSection(clip, card){
   capWrap.appendChild(capCb); capWrap.appendChild(el("span",{text:"Burn captions"}));
 
   const audWrap = el("label",{class:"tog"});
-  const audCb = el("input",{type:"checkbox"}); if(r.audio) audCb.checked=true;
+  const audCb = el("input",{type:"checkbox"}); if(r.audio==="enhance"||r.audio===true) audCb.checked=true;
   audWrap.appendChild(audCb); audWrap.appendChild(el("span",{text:"Enhance audio"}));
 
   const silWrap = el("label",{class:"tog"});
@@ -702,7 +702,7 @@ function buildStudioSection(clip, card){
     const opts = {
       mode: mode.value,
       captions: capCb.checked,
-      audio: audCb.checked,
+      audio: audCb.checked ? "enhance" : "raw",
       lut: lut.value,
       music: music.value,
       speed: +sp.rng.value,
@@ -1093,10 +1093,16 @@ function showStage(status, extra, progress){
   const elapsed = stageStart ? " · "+fmtTime((Date.now()-stageStart)/1000)+" elapsed" : "";
   let stg = status||"working";
   if(eff==="rendering" && progress && progress.total){ stg = "rendering "+(progress.done||0)+"/"+progress.total; }
-  $("#stageText").innerHTML = status==="error" ? ("Error: "+(extra||"")) :
-    status==="ready" ? "Done — clips below." :
-    waiting ? ('Queued behind another transcribe…<span class="elapsed">'+elapsed+'</span>') :
-    ('Stage: '+stg+'…<span class="elapsed">'+elapsed+'</span>');
+  const stageText = $("#stageText");
+  if(status==="error"){
+    stageText.textContent = "Error: "+(extra||"");
+  }else if(status==="ready"){
+    stageText.textContent = "Done — clips below.";
+  }else{
+    stageText.textContent = "";
+    stageText.appendChild(document.createTextNode(waiting ? "Queued behind another transcribe…" : ("Stage: "+stg+"…")));
+    stageText.appendChild(el("span",{class:"elapsed",text:elapsed}));
+  }
 }
 function hideStage(){ $("#stage").classList.remove("show"); stageStart=0; }
 

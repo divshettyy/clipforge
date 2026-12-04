@@ -32,7 +32,7 @@ def _complete_cli(prompt: str, system: str = "", max_tokens: int = 4096, timeout
             "claude CLI not found on PATH; set CLIPFORGE_LLM=api with ANTHROPIC_API_KEY, "
             "or install Claude Code."
         )
-    cmd = [claude, "-p", prompt, "--output-format", "json"]
+    cmd = [claude, "-p", "--output-format", "json"]
     if system and system.strip():
         cmd += ["--append-system-prompt", system.strip()]
     # The CLI bills against the claude.ai login. If ANTHROPIC_API_KEY/AUTH_TOKEN is
@@ -42,7 +42,12 @@ def _complete_cli(prompt: str, system: str = "", max_tokens: int = 4096, timeout
            if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     try:
         proc = subprocess.run(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, env=env
+            cmd,
+            input=(prompt or "").encode("utf-8"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+            env=env,
         )
     except subprocess.TimeoutExpired:
         raise LLMError("claude CLI timed out after %ss" % timeout)

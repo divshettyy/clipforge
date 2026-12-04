@@ -1,6 +1,8 @@
 """ClipForge shared config. Import constants from here; never hardcode paths in modules."""
 import os
 import re
+import shutil
+import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -9,7 +11,7 @@ def _load_dotenv():
     """Load ROOT/.env (KEY=VALUE per line) into os.environ if not already set. Stdlib only."""
     path = os.path.join(ROOT, ".env")
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
@@ -23,7 +25,22 @@ def _load_dotenv():
 
 _load_dotenv()
 DATA_DIR = os.path.join(ROOT, "data", "jobs")
-VENV_PY = "/home/hakuza/venv/bin/python"
+def _default_venv_py() -> str:
+    env_py = os.environ.get("CLIPFORGE_PYTHON")
+    if env_py:
+        return env_py
+    for rel in (os.path.join("venv", "bin", "python"),
+                os.path.join("venv", "Scripts", "python.exe")):
+        cand = os.path.join(ROOT, rel)
+        if os.path.exists(cand):
+            return cand
+    return sys.executable
+
+
+# Python interpreter for the project venv (the one created in the README's
+# install step). Overridable via CLIPFORGE_PYTHON. Part of the config contract;
+# defaults to a project-local path if present, else the active Python.
+VENV_PY = _default_venv_py()
 
 # WSL2 -> Windows host (DaVinci Resolve bridge)
 WIN_HOST_IP = os.environ.get("CLIPFORGE_WIN_HOST", "172.20.16.1")
@@ -41,6 +58,27 @@ CLAUDE_MODEL = os.environ.get("CLIPFORGE_MODEL", "claude-opus-4-8")
 # LLM backend: "cli" = local Claude Code CLI on your subscription (no API credits),
 # "api" = anthropic SDK with ANTHROPIC_API_KEY (pay-per-token).
 LLM_BACKEND = os.environ.get("CLIPFORGE_LLM", "cli")
+
+
+def require_tool(name: str, hint: str = "") -> str:
+    """Resolve a required external CLI tool on PATH, or raise a clear error.
+
+    ffmpeg/ffprobe are shelled out to from several pipeline stages. When the
+    tool is absent, subprocess raises a bare FileNotFoundError deep inside a
+    worker thread ("No such file or directory: 'ffmpeg'") that surfaces to the
+    user as an opaque job error. Calling this first turns that into an
+    actionable message naming the tool, while staying a no-op (and returning the
+    resolved absolute path) when the tool is present.
+    """
+    path = shutil.which(name)
+    if not path:
+        msg = ("required tool '%s' not found on PATH; install it and make sure "
+               "it is on PATH" % name)
+        if hint:
+            msg += " (%s)" % hint
+        raise RuntimeError(msg)
+    return path
+
 
 _FONTS = os.path.join(ROOT, "assets", "fonts")
 _DEVA = "NotoSansDevanagari-Bold.ttf"

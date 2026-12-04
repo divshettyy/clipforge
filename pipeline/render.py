@@ -442,7 +442,13 @@ def render_clip(job_dir: str, clip: dict, index: int, name_suffix: str = "") -> 
     zoom = float(render.get("zoom", 1.0) or 1.0)
     speed = min(2.0, max(0.5, speed))
     zoom = min(1.5, max(1.0, zoom))
-    audio_mode = (render.get("audio") or "raw")          # raw | enhance
+    raw_audio = render.get("audio")
+    if raw_audio is True:
+        audio_mode = "enhance"
+    elif isinstance(raw_audio, str):
+        audio_mode = raw_audio.strip().lower() or "raw"
+    else:
+        audio_mode = "raw"                             # raw | enhance
     lut_name = (render.get("lut") or "").strip()          # LUT basename in assets/luts/
     music_name = (render.get("music") or "").strip()      # file in assets/music/
     caption_style = (render.get("caption_style") or "word-pop").strip()  # template
@@ -567,7 +573,7 @@ def render_clip(job_dir: str, clip: dict, index: int, name_suffix: str = "") -> 
         if os.path.exists(tpath):
             with open(tpath, "r", encoding="utf-8") as f:
                 transcript = json.load(f)
-            ass_path = os.path.join(clips_dir, ".captions_%02d.ass" % index)
+            ass_path = os.path.join(clips_dir, ".captions_%02d%s.ass" % (index, name_suffix))
             if cap_emoji:
                 try:
                     config.ensure_emoji_font()
@@ -722,24 +728,22 @@ def render_clip(job_dir: str, clip: dict, index: int, name_suffix: str = "") -> 
     ] + inputs + [
         "-filter_complex", filter_complex,
     ] + maps + [
-        "-t", _fmt(duration),
+        "-t", _fmt(out_dur / speed),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-c:a", "aac", "-b:a", "128k",
         "-movflags", "+faststart",
         out_path,
     ]
 
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if ass_path and os.path.exists(ass_path):
-        try:
-            os.remove(ass_path)
-        except OSError:
-            pass
-    if reframe_cmds and os.path.exists(reframe_cmds):
-        try:
-            os.remove(reframe_cmds)
-        except OSError:
-            pass
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    finally:
+        for tmp_path in (ass_path, reframe_cmds):
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
     if proc.returncode != 0 or not os.path.exists(out_path):
         raise RuntimeError(
             "ffmpeg render failed for %s: %s"
@@ -794,12 +798,11 @@ def make_thumbnail(job_dir: str, clip: dict, index: int, text: str = "") -> str:
 
     vf = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720"
     if text:
-        safe = (text or "").replace("\\", "").replace(":", " ").replace("'", "")
         fontfile = os.path.join(config.fonts_dir(), "NotoSansDevanagari-Bold.ttf")
         draw = (
             "drawtext=fontfile=%s:text='%s':fontcolor=white:fontsize=72:"
             "box=1:boxcolor=black@0.5:boxborderw=24:x=(w-text_w)/2:y=h-text_h-70"
-            % (_escape_filter_path(fontfile), safe[:60])
+            % (_escape_filter_path(fontfile), _escape_drawtext(text))
         )
         vf += "," + draw
 
