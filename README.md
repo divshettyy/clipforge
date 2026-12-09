@@ -13,9 +13,7 @@ English, push it into DaVinci Resolve, or upload it straight to YouTube.
 > same core loop (download → transcribe → auto-clip → caption → export), but
 > running on your own machine against your own Claude subscription.
 
-![ClipForge screenshot placeholder](docs/screenshot.png)
-*(screenshot/demo GIF placeholder — see `data/jobs/demo-igl-ep8/` for a sample
-job you can load without downloading anything)*
+
 
 ## What it does
 
@@ -52,7 +50,7 @@ DaVinci Resolve, or uploaded to YouTube — without leaving the UI.
   (WSL2 → Windows bridge).
 - **YouTube upload** — resumable upload via the YouTube Data API v3.
 - Parallel rendering with live progress, SRT/ASS caption export, thumbnail
-  generator, and a demo job that works fully offline.
+  generator and per-job clip editing.
 
 ## Tech stack
 
@@ -119,9 +117,7 @@ cd clipforge
 venv/bin/python -m uvicorn server:app --host 127.0.0.1 --port 8800
 ```
 
-Open **http://127.0.0.1:8800/**. A pre-rendered demo job
-(`data/jobs/demo-igl-ep8/`) is already there — load it to try the UI, media
-endpoints, and clip cards with zero downloads or API calls.
+Open **http://127.0.0.1:8800/**. A fresh checkout starts without media jobs. Create a job using a video you have permission to process.
 
 ## Usage walkthrough
 
