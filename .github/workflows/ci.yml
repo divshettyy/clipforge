@@ -52,3 +52,11 @@ jobs:
           assert any(stream["codec_type"] == "audio" for stream in probe["streams"])
           assert 0.85 <= float(probe["format"]["duration"]) <= 1.2, probe["format"]
           PY
+      - name: Save the verified example
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: clipforge-demo
+          path: |
+            ${{ runner.temp }}/clipforge-demo.mp4
+            ${{ runner.temp }}/clipforge-probe.json
+          if-no-files-found: error
