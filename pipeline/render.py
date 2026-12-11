@@ -17,6 +17,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 import config
+from job_state import update_job, write_json
 
 OUT_W, OUT_H = 1080, 1920
 
@@ -846,21 +847,14 @@ def render_all(job_dir: str, workers: int = None) -> None:
     jpath = os.path.join(job_dir, "job.json")
 
     def _persist():
-        with open(cpath, "w", encoding="utf-8") as f:
-            json.dump(clips, f, ensure_ascii=False, indent=1)
-        # Merge per-clip render progress into job.json without clobbering it.
+        write_json(cpath, clips)
         try:
-            j = {}
-            if os.path.exists(jpath):
-                with open(jpath, "r", encoding="utf-8") as f:
-                    j = json.load(f)
-            j["render_progress"] = {"done": done[0], "total": total}
-            with open(jpath, "w", encoding="utf-8") as f:
-                json.dump(j, f, ensure_ascii=False, indent=1)
+            update_job(jpath, {"render_progress": {"done": done[0], "total": total}})
         except Exception:
             pass
 
     def _one(i, clip):
+        clip = copy.deepcopy(clip)
         try:
             render_clip(job_dir, clip, i)
             clip.pop("_render_error", None)
@@ -868,6 +862,7 @@ def render_all(job_dir: str, workers: int = None) -> None:
             clip["status"] = clip.get("status") or "pending"
             clip["_render_error"] = str(exc)[-400:]
         with lock:
+            clips[i - 1] = clip
             done[0] += 1
             _persist()
 

@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 import config
 import validation
+from job_state import update_job, write_json as _write_json
 
 app = FastAPI(title="ClipForge")
 
@@ -45,13 +46,6 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 def _read_json(path):
     with open(path, "r", encoding="utf-8") as fh:
         return json.load(fh)
-
-
-def _write_json(path, data):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
 
 
 def _job_json_path(job_id):
@@ -89,17 +83,12 @@ def _load_clips(job_id):
 def _set_status(job_id, status=None, error=None, **extra):
     """Update job.json in place, tolerant of a missing file."""
     path = _job_json_path(job_id)
-    try:
-        data = _read_json(path)
-    except Exception:
-        data = {"id": job_id}
     if status is not None:
-        data["status"] = status
+        extra["status"] = status
     if error is not None or status == "error":
-        data["error"] = error
-    data.update(extra)
+        extra["error"] = error
     try:
-        _write_json(path, data)
+        update_job(path, extra, initial={"id": job_id})
     except Exception:
         pass
 
