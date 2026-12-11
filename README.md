@@ -15,9 +15,11 @@ English, push it into DaVinci Resolve, or upload it straight to YouTube.
 
 
 
-## Render an offline example
+## Try the offline render
 
-With the project dependencies and FFmpeg installed, run `python -m pipeline.offline_demo clipforge-demo.mp4` from the repository root. It generates one second of test video and audio, runs the production renderer and saves a vertical MP4 to the new filename. It needs no downloaded footage or model account.
+To inspect a finished render, open a recent successful [CI run on main](https://github.com/divshettyy/clipforge/actions/workflows/ci.yml?query=branch%3Amain), then download `clipforge-demo` under **Artifacts** while signed in to GitHub. The archive contains the synthetic vertical MP4 and the FFprobe output used to check its dimensions, audio stream and duration.
+
+To reproduce it with the project dependencies and FFmpeg installed, run `python -m pipeline.offline_demo clipforge-demo.mp4` from the repository root. It generates one second of test video and audio, runs the production renderer and saves a vertical MP4 to the new filename. It needs no downloaded footage or model account.
 
 ## What it does
 
