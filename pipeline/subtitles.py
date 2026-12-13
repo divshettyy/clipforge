@@ -64,6 +64,9 @@ def group_words(words, max_words=7, max_dur=3.5, max_gap=0.7):
 def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
     """Write a .srt for the clip window, grouping words into short lines."""
     start = float(clip["start"]); end = float(clip["end"])
+    duration_ms = round((end - start) * 1000)
+    if duration_ms < 1:
+        raise ValueError("clip is too short for a millisecond subtitle")
     transcript = _load_transcript(job_dir)
     words = _render._collect_words(transcript, start, end)  # [(rs, re, text), ...] rebased
 
@@ -74,7 +77,13 @@ def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
 
     lines = []
     idx = 1
-    groups = group_words(words, words_per_line)
+    groups = []
+    for cue in group_words(words, words_per_line):
+        # A simultaneous cue has no distinct display window. Keep both texts.
+        if groups and cue[0][0] - groups[-1][0][0] < 0.05:
+            groups[-1].extend(cue)
+        else:
+            groups.append(cue)
     for gi, group in enumerate(groups):
         ls = group[0][0]
         le = max(g[1] for g in group)
@@ -84,9 +93,12 @@ def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
         if gi + 1 < len(groups):
             nxt = groups[gi + 1][0][0]
             if le > nxt:
-                le = max(ls + 0.05, nxt)
+                le = nxt
         text = " ".join(g[2] for g in group).strip()
-        lines.append("%d\n%s --> %s\n%s\n" % (idx, _srt_time(ls), _srt_time(le), text))
+        # Quantize once, reserving a final millisecond for a late word.
+        first = max(0, min(round(ls * 1000), duration_ms - 1))
+        last = min(duration_ms, max(round(le * 1000), first + 1))
+        lines.append("%d\n%s --> %s\n%s\n" % (idx, _srt_time(first / 1000), _srt_time(last / 1000), text))
         idx += 1
 
     with open(out_path, "w", encoding="utf-8") as f:
