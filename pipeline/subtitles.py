@@ -94,7 +94,9 @@ def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
             nxt = groups[gi + 1][0][0]
             if le > nxt:
                 le = nxt
-        text = " ".join(g[2] for g in group).strip()
+        # A blank line ends an SRT cue. Treat line breaks inside a
+        # transcript token as word separators, including Windows CRLF.
+        text = " ".join(part for _, _, token in group for part in token.split())
         # Quantize once, reserving a final millisecond for a late word.
         first = max(0, min(round(ls * 1000), duration_ms - 1))
         last = min(duration_ms, max(round(le * 1000), first + 1))
