@@ -547,6 +547,17 @@ def _find_clip(job_id, slug):
     raise HTTPException(status_code=404, detail={"error": f"clip '{slug}' not found"})
 
 
+@app.get("/api/jobs/{job_id}/clips/{slug}/caption-review")
+async def review_captions(job_id: str, slug: str):
+    _load_job(job_id)
+    _, clip, _ = _find_clip(job_id, slug)
+    subs = _import_or_503("pipeline.subtitles")
+    try:
+        return subs.caption_review(config.job_dir(job_id), clip)
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+        raise HTTPException(422, detail={"error": "Check the clip times and transcript."}) from exc
+
+
 @app.get("/api/jobs/{job_id}/clips/{slug}/srt")
 async def export_srt(job_id: str, slug: str, fmt: str = "srt"):
     _load_job(job_id)

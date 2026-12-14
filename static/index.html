@@ -747,8 +747,38 @@ function buildStudioSection(clip, card){
   const thumbBtn = el("button",{class:"sm",text:"🖼 Make thumbnail"});
   const thumbOut = el("div",{class:"thumb-out"});
   thumbBtn.onclick = ()=>makeThumb(clip, thumbBtn, thumbOut);
-  xr.appendChild(srt); xr.appendChild(ass); xr.appendChild(thumbBtn);
+  const reviewBtn = el("button",{class:"sm",type:"button",text:"Check SRT readability"});
+  const reviewOut = el("div",{role:"status","aria-live":"polite"});
+  reviewBtn.onclick = () => withBtn(reviewBtn, "Checking", async () => {
+    reviewOut.replaceChildren();
+    try {
+      const result = await api("GET", srtBase.replace(/srt$/, "caption-review"));
+      const {total,flagged,limits} = result;
+      if (!total) {
+        reviewOut.textContent = "No words in this clip. Check the transcript and clip times.";
+        return;
+      }
+      reviewOut.appendChild(el("strong",{text:flagged.length+" of "+total+" cues need review"}));
+      reviewOut.appendChild(el("p",{text:"Review cues shorter than "+limits.min_ms+
+        " ms, faster than "+limits.max_cps+" characters per second or longer than "+
+        limits.max_chars+" characters. These are editing suggestions."}));
+      if (flagged.length) {
+        const list = el("ul");
+        list.style.cssText="max-height:15rem;overflow:auto;padding-left:1.2rem";
+        list.setAttribute("tabindex","0");
+        list.setAttribute("aria-label","Cues to review");
+        for(const row of flagged) list.appendChild(el("li",{text:
+          "#"+row.cue+" · "+row.at+" · "+row.duration_ms+" ms · "+row.characters+
+          " characters · "+row.cps+" per second · "+row.reasons.join(", ")}));
+        reviewOut.appendChild(list);
+      }
+    } catch (err) {
+      reviewOut.textContent = "Could not review captions. Check the transcript and clip times.";
+    }
+  });
+  xr.appendChild(srt); xr.appendChild(ass); xr.appendChild(reviewBtn); xr.appendChild(thumbBtn);
   inner.appendChild(xr);
+  inner.appendChild(reviewOut);
   inner.appendChild(thumbOut);
   if(clip.thumbnail) showThumb(thumbOut, clip.thumbnail);
 

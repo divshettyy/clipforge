@@ -58,6 +58,19 @@ DaVinci Resolve, or uploaded to YouTube — without leaving the UI.
 - Parallel rendering with live progress, SRT/ASS caption export, thumbnail
   generator and per-job clip editing.
 
+## Check caption readability
+
+Open a clip, expand Studio and choose **Check SRT readability** under
+Export extras. The preview lists cue numbers and times relative to the
+start of the exported subtitle file. The editor can then check the same
+cue in the SRT download.
+
+The default review flags cues below 700 milliseconds, above 20 characters
+per second or longer than 42 characters. These are editing heuristics.
+Language, screen size and context affect readability. The review uses the
+same grouping and millisecond rounding as SRT export, leaves the transcript
+and exported files alone and does not assess styled ASS captions.
+
 ## Tech stack
 
 | Layer | Tech |

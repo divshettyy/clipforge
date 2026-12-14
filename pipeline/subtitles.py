@@ -61,8 +61,8 @@ def group_words(words, max_words=7, max_dur=3.5, max_gap=0.7):
     return groups
 
 
-def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
-    """Write a .srt for the clip window, grouping words into short lines."""
+def _srt_cues(job_dir, clip, words_per_line):
+    """Use identical timing and grouping for quality review and export."""
     start = float(clip["start"]); end = float(clip["end"])
     duration_ms = round((end - start) * 1000)
     if duration_ms < 1:
@@ -70,13 +70,6 @@ def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
     transcript = _load_transcript(job_dir)
     words = _render._collect_words(transcript, start, end)  # [(rs, re, text), ...] rebased
 
-    clips_dir = os.path.join(job_dir, "clips")
-    os.makedirs(clips_dir, exist_ok=True)
-    slug = clip.get("slug") or "clip"
-    out_path = os.path.join(clips_dir, "%s.srt" % slug)
-
-    lines = []
-    idx = 1
     groups = []
     for cue in group_words(words, words_per_line):
         # A simultaneous cue has no distinct display window. Keep both texts.
@@ -100,8 +93,40 @@ def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
         # Quantize once, reserving a final millisecond for a late word.
         first = max(0, min(round(ls * 1000), duration_ms - 1))
         last = min(duration_ms, max(round(le * 1000), first + 1))
-        lines.append("%d\n%s --> %s\n%s\n" % (idx, _srt_time(first / 1000), _srt_time(last / 1000), text))
-        idx += 1
+        yield first, last, text
+
+
+def caption_review(job_dir, clip, min_ms=700, max_cps=20, max_chars=42):
+    """Flag potentially difficult cues, keeping the source and sidecar untouched."""
+    count = 0
+    flagged = []
+    for count, (first, last, text) in enumerate(_srt_cues(job_dir, clip, 7), 1):
+        duration = last - first
+        reasons = []
+        if duration < min_ms:
+            reasons.append("short")
+        if len(text) * 1000 > duration * max_cps:
+            reasons.append("fast")
+        if len(text) > max_chars:
+            reasons.append("long")
+        if reasons:
+            flagged.append({"cue": count, "at": _srt_time(first / 1000), "duration_ms": duration,
+                            "characters": len(text), "cps": round(1000 * len(text) / duration, 1),
+                            "reasons": reasons})
+    return {"total": count, "flagged": flagged,
+            "limits": {"min_ms": min_ms, "max_cps": max_cps, "max_chars": max_chars}}
+
+
+def write_srt(job_dir: str, clip: dict, words_per_line: int = 7) -> str:
+    """Write a .srt for the clip window, grouping words into short lines."""
+    lines = [
+        f"{index}\n{_srt_time(first / 1000)} --> {_srt_time(last / 1000)}\n{text}\n"
+        for index, (first, last, text) in enumerate(_srt_cues(job_dir, clip, words_per_line), 1)
+    ]
+    clips_dir = os.path.join(job_dir, "clips")
+    os.makedirs(clips_dir, exist_ok=True)
+    slug = clip.get("slug") or "clip"
+    out_path = os.path.join(clips_dir, "%s.srt" % slug)
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
