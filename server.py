@@ -80,6 +80,16 @@ def _load_clips(job_id):
         return []
 
 
+def _load_transcript(job_id):
+    path = os.path.join(config.job_dir(job_id), "transcript.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        return _read_json(path)
+    except Exception:
+        return {}
+
+
 def _set_status(job_id, status=None, error=None, **extra):
     """Update job.json in place, tolerant of a missing file."""
     path = _job_json_path(job_id)
@@ -564,6 +574,67 @@ async def export_srt(job_id: str, slug: str, fmt: str = "srt"):
     except Exception as exc:
         raise HTTPException(status_code=500, detail={"error": str(exc)})
     return FileResponse(path, media_type=media, filename=os.path.basename(path))
+
+
+
+@app.post("/api/jobs/{job_id}/clips/{slug}/trim")
+async def trim_clip_endpoint(job_id: str, slug: str, request: Request):
+    _load_job(job_id)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    clips, clip, index = _find_clip(job_id, slug)
+    transcript = _load_transcript(job_id)
+    sentences = _import_or_503("pipeline.boundaries").segment_sentences(transcript)[0]
+    trim_mod = _import_or_503("pipeline.trim")
+    try:
+        trim_mod.apply_trim(clip, body or {},
+                            duration=transcript.get("duration"),
+                            sentences=sentences)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"error": str(exc)})
+    clips[index - 1] = clip
+    _write_json(_clips_json_path(job_id), clips)
+    return clip
+
+
+@app.get("/api/jobs/{job_id}/clips/{slug}/words")
+async def clip_words_endpoint(job_id: str, slug: str):
+    _load_job(job_id)
+    _clips, clip, _idx = _find_clip(job_id, slug)
+    trim_mod = _import_or_503("pipeline.trim")
+    return {"words": trim_mod.words_in_window(
+        _load_transcript(job_id), clip.get("start", 0), clip.get("end", 0))}
+
+
+@app.post("/api/jobs/{job_id}/clips/{slug}/verify")
+async def verify_clip_endpoint(job_id: str, slug: str):
+    _load_job(job_id)
+    clips, clip, index = _find_clip(job_id, slug)
+    llm = _import_or_503("llm")
+    verifier = _import_or_503("pipeline.verifier")
+    verifier.verify_clip(clip, _load_transcript(job_id), llm.complete)
+    clips[index - 1] = clip
+    _write_json(_clips_json_path(job_id), clips)
+    return clip
+
+
+@app.post("/api/jobs/{job_id}/clips/{slug}/capcut-export")
+async def capcut_export_endpoint(job_id: str, slug: str, request: Request):
+    _load_job(job_id)
+    _find_clip(job_id, slug)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body or {}
+    guard = _import_or_503("pipeline.capcut_guard")
+    # Experimental guard only: never writes a draft, never claims export.
+    raise HTTPException(status_code=501, detail={
+        "error": "CapCut draft export disabled (experimental)",
+        "assessment": guard.assess_capcut(body.get("capcut_version"),
+                                          body.get("fixture"))})
 
 
 @app.post("/api/jobs/{job_id}/clips/{slug}/thumbnail")

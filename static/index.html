@@ -572,6 +572,7 @@ function renderCard(clip){
 
   // Studio: direct look/sound controls + creative assist + export extras
   ctrls.appendChild(buildStudioSection(clip, card));
+  ctrls.appendChild(buildTrimSection(clip, card, vid));
 
   // Captions & SEO section
   ctrls.appendChild(buildSeoSection(clip, card));
@@ -579,6 +580,86 @@ function renderCard(clip){
   body.appendChild(ctrls);
   card.appendChild(body);
   return card;
+}
+
+
+// ----- Trim: nudge boundaries, loop edges, transcript words -----
+function buildTrimSection(clip, card, vid){
+  const sec = el("details",{class:"sec"});
+  sec.appendChild(el("summary",{text:"Trim — nudge boundaries"}));
+  const inner = el("div",{class:"inner"});
+  const note = el("div",{class:"muted"});
+  const range = el("div",{class:"metachip",
+    text:fmtTime(clip.start)+" – "+fmtTime(clip.end)});
+  async function doTrim(btn, body){
+    await withBtn(btn, "…", async ()=>{
+      try{
+        const updated = await api("POST",
+          "/api/jobs/"+currentJob+"/clips/"+clip.slug+"/trim", body);
+        clip.start = updated.start; clip.end = updated.end;
+        clip.status = updated.status;
+        range.textContent = fmtTime(clip.start)+" – "+fmtTime(clip.end);
+        note.textContent = "Trim saved — pending re-render.";
+      }catch(e){ note.textContent = "Trim failed: "+e.message; }
+    });
+  }
+  function nudgeRow(label, action){
+    const row = el("div",{class:"row"});
+    row.appendChild(el("span",{class:"section-label",text:label}));
+    [-0.5,-0.1,0.1,0.5].forEach(d=>{
+      const b = el("button",{class:"sm",text:(d>0?"+":"")+d+"s"});
+      b.onclick = ()=>doTrim(b,{action:action,delta:d});
+      row.appendChild(b);
+    });
+    return row;
+  }
+  inner.appendChild(range);
+  inner.appendChild(nudgeRow("Start","nudge_start"));
+  inner.appendChild(nudgeRow("End","nudge_end"));
+  const extBtn = el("button",{class:"sm",text:"Extend to sentence end"});
+  extBtn.onclick = ()=>doTrim(extBtn,{action:"extend_to_sentence_end"});
+  function loopEdge(fromEnd){
+    if(!vid || !vid.duration) return;
+    const startAt = fromEnd ? Math.max(0, vid.duration-2) : 0;
+    const stopAt = fromEnd ? vid.duration : Math.min(2, vid.duration);
+    vid.currentTime = startAt;
+    const handler = ()=>{
+      if(vid.currentTime >= stopAt){ vid.pause(); vid.removeEventListener("timeupdate",handler); }
+    };
+    vid.addEventListener("timeupdate",handler);
+    vid.addEventListener("pause",()=>vid.removeEventListener("timeupdate",handler),{once:true});
+    vid.play();
+  }
+  const loopFirst = el("button",{class:"sm",text:"Loop first 2s"});
+  loopFirst.onclick = ()=>loopEdge(false);
+  const loopLast = el("button",{class:"sm",text:"Loop last 2s"});
+  loopLast.onclick = ()=>loopEdge(true);
+  const actRow = el("div",{class:"row"});
+  actRow.appendChild(extBtn); actRow.appendChild(loopFirst); actRow.appendChild(loopLast);
+  inner.appendChild(actRow);
+  const v = clip.boundary && clip.boundary.verifier;
+  if(v){
+    inner.appendChild(el("div",{class:"muted",text:"Verifier: "+
+      (v.ran ? ("ran, demotion "+(v.demotion||0)+" pts") : "did not run")+
+      (v.reason ? " — "+v.reason : "")}));
+  }
+  const wordsDiv = el("div",{class:"muted",text:"Open to load transcript words…"});
+  inner.appendChild(wordsDiv);
+  inner.appendChild(note);
+  let wordsLoaded = false;
+  sec.addEventListener("toggle", async ()=>{
+    if(!sec.open || wordsLoaded) return;
+    wordsLoaded = true;
+    try{
+      const data = await api("GET",
+        "/api/jobs/"+currentJob+"/clips/"+clip.slug+"/words");
+      const words = (data && data.words) || [];
+      wordsDiv.textContent = words.length
+        ? words.map(w=>w.w).join(" ") : "(no transcript words in window)";
+    }catch(e){ wordsDiv.textContent = "Words unavailable: "+e.message; }
+  });
+  sec.appendChild(inner);
+  return sec;
 }
 
 // ----- Studio: look / sound / extras -----
