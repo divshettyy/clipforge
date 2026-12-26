@@ -10,6 +10,11 @@ if _ROOT not in sys.path:
 
 import config
 
+try:
+    from . import boundaries
+except ImportError:  # run as a top-level module inside pipeline/
+    from pipeline import boundaries
+
 
 def _mmss(t: float) -> str:
     t = max(0, int(round(t)))
@@ -367,13 +372,20 @@ def pick_highlights(job_dir: str, n: int = 6, guidance: str = "") -> list:
             end = max(0.0, min(end, video_dur))
         else:
             start = max(0.0, start)
-        start, end = _snap_boundaries(start, end, transcript.get("segments", []))
-        if end - start > MAX_CLIP_LEN:
-            # Prefer cutting at the last segment end inside the limit so the
-            # clip doesn't stop mid-word; fall back to a hard cut.
+        # C1: snap out to complete sentences using word timestamps
+        # (punctuation, else silence gaps, else old segment-edge snap).
+        # Never mid-word/mid-sentence when words exist; the cap trims
+        # whole sentences instead of hard-cutting. Meta is additive in
+        # clips.json -- render still reads plain start/end.
+        start, end, boundary = boundaries.snap_sentence(
+            start, end, transcript, max_len=MAX_CLIP_LEN,
+            duration=video_dur or None)
+        if end - start > MAX_CLIP_LEN and not boundary["over_max_len"]:
+            # Word-less fallback only: last segment end inside the limit.
             cands = [float(sg.get("end", 0.0)) for sg in transcript.get("segments", [])
                      if start + MIN_CLIP_LEN < float(sg.get("end", 0.0)) <= start + MAX_CLIP_LEN]
             end = max(cands) if cands else start + MAX_CLIP_LEN
+            boundary["truncated_to_sentence"] = bool(cands)
         if end - start < MIN_CLIP_LEN:
             continue
         title = str(item.get("title") or "Untitled clip").strip()
@@ -393,7 +405,10 @@ def pick_highlights(job_dir: str, n: int = 6, guidance: str = "") -> list:
         score = min(100, max(0, score))
 
         stats = _speech_stats(start, end, transcript.get("segments", []))
-        clean_end = _ends_clean(end, transcript.get("segments", []))
+        # Sentence engine is authoritative when it had word signal; the
+        # old punctuation heuristic only covers word-less transcripts.
+        clean_end = (boundary["clean_end"] if boundary["signal"] != "none"
+                     else _ends_clean(end, transcript.get("segments", [])))
         stats["clean_end"] = clean_end
         stats["duration"] = end - start
         stats["hook"] = _opens_with_hook(start, transcript.get("segments", []))
@@ -410,6 +425,7 @@ def pick_highlights(job_dir: str, n: int = 6, guidance: str = "") -> list:
             "dead_air": stats["dead_air"],
             "lead_in": stats["lead_in"],
             "clean_end": clean_end,
+            "boundary": boundary,
             "hook_open": stats["hook"],
             "start": round(start, 2),
             "end": round(end, 2),
