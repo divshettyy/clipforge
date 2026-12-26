@@ -1,0 +1,1 @@
+{"clip":{"end":25.0,"hook":"A fictional opening line.","render":{"aspect":"9:16","captions":true,"mode":"blurpad","trim_silence":true},"score":87,"slug":"synthetic-hook","start":10.0,"title":"Synthetic & <Hook> \"quoted\""},"comment":"Synthetic fixture only: fictional clip, no real media, titles or people.","expected_kept_seconds":12.5,"keep_segments":[[0.0,5.0],[7.5,15.0]]}
