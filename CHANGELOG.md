@@ -5,6 +5,8 @@ file as the tool evolves.
 
 ## Unreleased
 
+- **Bridge security + de-Resolve headline**: the optional legacy Resolve bridge now binds 127.0.0.1 by default and requires `CLIPFORGE_BRIDGE_TOKEN` (refuses to start without it; WSL2 NAT must opt in via `CLIPFORGE_BRIDGE_HOST=0.0.0.0`, token still mandatory). Windows host IP is auto-detected from the WSL2 default-route gateway instead of a hardcoded literal. README leads with the standalone ffmpeg product; Resolve is optional legacy, free-editor export is roadmap. 10 new tests.
+
 - **Hook-phrase signal (pass 1, 2026-12-03)**: the hook-opening detector now also recognises pattern-interrupt openers ("nobody tells you", "here's why", "stop doing", "most people", "what if"…) within the first ~4 s. 3 new tests.
 
 - **Duration-fit scoring**: clips of 20–60 s earn +2, sub-12 s picks lose 4 (rarely land a payoff), >75 s lose 3. 5 new tests.

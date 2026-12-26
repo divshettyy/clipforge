@@ -14,7 +14,7 @@ import shutil
 import urllib.request
 import urllib.error
 
-# Make `from config import ...` work whether CWD is the project root or /home/hakuza.
+# Make `from config import ...` work from any CWD, not just the project root.
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 if _ROOT not in sys.path:

@@ -1,4 +1,7 @@
-# ClipForge → DaVinci Resolve bridge
+# ClipForge → DaVinci Resolve bridge (optional, legacy)
+
+> Not required for normal ClipForge use — the ffmpeg render is the final
+> product. This bridge only exists for people who already use Resolve.
 
 ClipForge runs in **WSL**; DaVinci Resolve runs on the **Windows** host. The two
 pieces here connect them:
@@ -60,57 +63,51 @@ it adds `%RESOLVE_SCRIPT_API%\Modules` to `sys.path` and, as a last resort, load
 the native lib directly from `RESOLVE_SCRIPT_LIB`. Setting all three variables
 above covers every path.
 
-### 1c. Run the bridge
+### 1c. Set the required token, then run the bridge
 
-```cmd
+The bridge **requires** a shared-secret token and binds **127.0.0.1** by
+default. Without `CLIPFORGE_BRIDGE_TOKEN` it refuses to start. Generate one
+and set the same value on both sides:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:CLIPFORGE_BRIDGE_TOKEN = "<paste the generated value>"
 python bridge_server.py
 ```
 
-It prints `ClipForge Resolve bridge listening on 0.0.0.0:8765` and binds
-`0.0.0.0:8765` so WSL can reach the Windows host.
+It prints `ClipForge Resolve bridge listening on 127.0.0.1:8765`.
+
+**WSL2 NAT exception:** WSL cannot reach a Windows loopback listener in NAT
+mode. Only then, opt in to the wider bind explicitly — the token stays
+mandatory, so it is never unauthenticated:
+
+```powershell
+$env:CLIPFORGE_BRIDGE_HOST = "0.0.0.0"
+python bridge_server.py
+```
+
+(WSL2 mirrored networking reaches Windows loopback directly; keep the
+default bind there.)
 
 ### 1d. Confirm it works (on Windows)
 
 ```cmd
-curl http://localhost:8765/health
+curl -H "X-ClipForge-Token: <your token>" http://127.0.0.1:8765/health
 ```
 
 Expected: `{"resolve": true}` when Resolve is open and scripting is enabled.
 `{"resolve": false}` means the bridge is up but can't talk to Resolve — recheck
 step 1a/1b and that Resolve is running.
 
-### 1e. Windows Firewall
+### 1e. Windows Firewall (only for the 0.0.0.0 opt-in)
 
-The first run may raise a Windows Defender Firewall prompt — **allow** Python on
-private networks so WSL can connect. If no prompt appeared and WSL can't reach the
-bridge, add an inbound rule allowing TCP **8765**.
-
-### 1f. (Recommended) require a shared-secret token
-
-The bridge binds **`0.0.0.0:8765`** — not `127.0.0.1` — because WSL2 reaches the
-Windows host over its virtual-adapter IP, not Windows' own loopback. That means
-anything else on the same network/VLAN that can reach the Windows host can also
-hit `/import` and ask Resolve to import arbitrary local file paths, with zero
-authentication by default.
-
-To close that off, set `CLIPFORGE_BRIDGE_TOKEN` to the same random value on
-**both** sides:
-
-- **Windows** (before running `bridge_server.py`):
-  ```powershell
-  $env:CLIPFORGE_BRIDGE_TOKEN = "paste-a-long-random-string-here"
-  python bridge_server.py
-  ```
-- **WSL** (`clipforge/.env`):
-  ```
-  CLIPFORGE_BRIDGE_TOKEN=paste-the-same-long-random-string-here
-  ```
-
-With it set, every request must carry a matching `X-ClipForge-Token` header or
-the bridge returns `401`. `push_client.py` already sends it automatically when
-`CLIPFORGE_BRIDGE_TOKEN` is in the WSL-side environment. Leaving it unset keeps
-the original unauthenticated behaviour (fine on a trusted, isolated home LAN;
-not recommended otherwise).
+With the default loopback bind no firewall rule is needed. If you set
+`CLIPFORGE_BRIDGE_HOST=0.0.0.0` for WSL2 NAT, allow Python on private
+networks when Windows Defender Firewall prompts, or add an inbound rule for
+TCP **8765** scoped to private networks. Every request still needs the
+`X-ClipForge-Token` header; `push_client.py` sends it automatically when
+`CLIPFORGE_BRIDGE_TOKEN` is set in the WSL-side `.env` (same value as
+Windows). Requests without it get `401`.
 
 ---
 
@@ -127,30 +124,34 @@ It uses only `urllib` from the stdlib (no `requests`).
   POSTs them to the bridge. Returns the bridge's parsed JSON
   (`{"ok": true, "added": N}`), or `{"ok": false, "error": ...}` on a local error.
 
-From WSL the bridge is reached at **`172.20.16.1:8765`** (the Windows host IP from
-`config.WIN_HOST_IP` / `config.RESOLVE_BRIDGE_PORT`). Clips are dropped in
+From WSL the bridge is reached at `config.WIN_HOST_IP:config.RESOLVE_BRIDGE_PORT`.
+The host IP is auto-detected (WSL2 default-route gateway under NAT, loopback
+otherwise) — no hardcoded address; override with `CLIPFORGE_WIN_HOST` only if
+detection is wrong on your machine. Clips are dropped in
 **`C:\Users\Public\ClipForge`** (`/mnt/c/Users/Public/ClipForge`), which must be
 visible to both WSL and the Windows host.
 
 Quick manual test from WSL:
 
 ```bash
-cd /home/hakuza/clipforge
-/home/hakuza/venv/bin/python -c \
+cd ~/clipforge
+venv/bin/python -c \
   "from resolve.push_client import resolve_health; print(resolve_health())"
 
 # push a specific job's clips (bridge must be running on Windows):
-/home/hakuza/venv/bin/python resolve/push_client.py \
-  /home/hakuza/clipforge/data/jobs/demo-igl-ep8
+venv/bin/python resolve/push_client.py data/jobs/<job-id>
 ```
 
 ### If WSL can't reach the host
 
-- `172.20.16.1` is the default WSL2 host IP; confirm with `ip route show | grep default`
-  in WSL (the gateway is the Windows host). Override via the `CLIPFORGE_WIN_HOST`
-  env var if different.
-- Make sure the bridge is actually listening (`curl http://localhost:8765/health`
-  on Windows) and the firewall allows inbound 8765 (step 1e).
+- Confirm the detected host: `python -c "import config; print(config.WIN_HOST_IP)"`
+  and compare with the default-route gateway from `ip route show` in WSL.
+  Override via `CLIPFORGE_WIN_HOST` if they differ.
+- Make sure the bridge is actually listening (step 1d, with the token
+  header). In WSL2 NAT it must be started with
+  `CLIPFORGE_BRIDGE_HOST=0.0.0.0` and the firewall must allow inbound 8765
+  on private networks (step 1e); a `401` means the token differs between
+  the Windows environment and the WSL `.env`.
 
 ---
 
