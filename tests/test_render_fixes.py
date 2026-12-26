@@ -222,9 +222,10 @@ class TestBridgeServerSecurity(unittest.TestCase):
     def test_rejects_oversized_body_with_413(self):
         handler = _DummyHandler(
             "/import",
-            {"Content-Length": str(bridge_server.MAX_BODY_BYTES + 1)},
+            {"Content-Length": str(bridge_server.MAX_BODY_BYTES + 1),
+             "X-ClipForge-Token": "test-token"},
         )
-        with mock.patch.object(bridge_server, "BRIDGE_TOKEN", ""):
+        with mock.patch.object(bridge_server, "BRIDGE_TOKEN", "test-token"):
             handler.do_POST()
         self.assertEqual(handler.responses, [413])
         payload = json.loads(handler.wfile.getvalue().decode("utf-8"))

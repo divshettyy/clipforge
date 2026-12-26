@@ -12,7 +12,11 @@ Endpoints
                  -> {"ok": true, "added": N}  on success
                  -> {"ok": false, "error": "..."}  on any handled failure
 
-Listens on 0.0.0.0:8765 so WSL (172.20.16.x) can reach the Windows host.
+Listens on 127.0.0.1:8765 by default and requires a shared-secret token
+(CLIPFORGE_BRIDGE_TOKEN, same value on the WSL client) on every request.
+WSL2 in NAT mode cannot reach a Windows loopback listener, so that setup
+must opt in explicitly with CLIPFORGE_BRIDGE_HOST=0.0.0.0 — the token is
+still mandatory, so the wider bind is never unauthenticated.
 
 See README.md for the required Windows environment variables and launch steps.
 """
@@ -23,20 +27,19 @@ import json
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-HOST = "0.0.0.0"
+HOST = os.environ.get("CLIPFORGE_BRIDGE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("CLIPFORGE_RESOLVE_PORT", "8765"))
 PROJECT_NAME = "ClipForge"
 DEFAULT_TIMELINE = "ClipForge"
 RES_W, RES_H = "1080", "1920"
 MAX_BODY_BYTES = 1_048_576
 
-# Optional shared-secret auth. The bridge binds 0.0.0.0 (WSL cannot reach a
-# Windows-side localhost-only listener), so anything on the same network/VLAN
-# can otherwise reach it. Set CLIPFORGE_BRIDGE_TOKEN (same value on both the
-# Windows bridge and the WSL client, e.g. via .env) to require a matching
-# `X-ClipForge-Token` header on every request. Left unset, the bridge still
-# runs exactly as before (unauthenticated) for backward compatibility — see
-# resolve/README.md for how to turn this on.
+# Shared-secret auth is REQUIRED, not optional: without a token the bridge
+# refuses to start, and requests are rejected. Set CLIPFORGE_BRIDGE_TOKEN to
+# the same random value on both the Windows bridge and the WSL client (.env);
+# every request must carry a matching `X-ClipForge-Token` header. This matters
+# most when CLIPFORGE_BRIDGE_HOST=0.0.0.0 exposes the bridge beyond loopback
+# for WSL2 NAT — see resolve/README.md.
 BRIDGE_TOKEN = os.environ.get("CLIPFORGE_BRIDGE_TOKEN", "")
 
 
@@ -283,10 +286,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         sys.stderr.write("[bridge] %s - %s\n" % (self.address_string(), fmt % args))
 
     def _authorized(self):
-        """True if no token is configured, or the request's X-ClipForge-Token
-        header matches it (constant-time compare)."""
+        """True only if a token is configured AND the request's
+        X-ClipForge-Token header matches it (constant-time compare).
+        No token configured = fail closed, never unauthenticated."""
         if not BRIDGE_TOKEN:
-            return True
+            return False
         supplied = self.headers.get("X-ClipForge-Token", "")
         return hmac.compare_digest(supplied, BRIDGE_TOKEN)
 
@@ -355,17 +359,38 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self._send_json(200, result)
 
 
+def _is_loopback(host):
+    return host in ("127.0.0.1", "::1", "localhost") or host.startswith("127.")
+
+
+def validate_config(host, token):
+    """Return an error string if the bridge must not start, else None.
+
+    Token is mandatory in every mode; a non-loopback bind (needed for WSL2
+    NAT) is allowed only as an explicit opt-in and still requires the token.
+    """
+    if not token:
+        return ("CLIPFORGE_BRIDGE_TOKEN is not set. The bridge requires a "
+                "shared-secret token: generate one (e.g. python -c "
+                "\"import secrets; print(secrets.token_urlsafe(32))\") and set "
+                "the same value on the Windows bridge and in the WSL .env. "
+                "See resolve/README.md.")
+    return None
+
+
 def main():
+    error = validate_config(HOST, BRIDGE_TOKEN)
+    if error:
+        sys.stderr.write("Refusing to start: %s\n" % error)
+        raise SystemExit(2)
+    if not _is_loopback(HOST):
+        sys.stderr.write(
+            "WARNING: binding %s exposes the bridge beyond this machine; "
+            "the token header is required on every request.\n" % HOST)
     httpd = ThreadingHTTPServer((HOST, PORT), BridgeHandler)
     sys.stderr.write("ClipForge Resolve bridge listening on %s:%d\n" % (HOST, PORT))
     sys.stderr.write("  GET  /health\n  POST /import\n")
-    if BRIDGE_TOKEN:
-        sys.stderr.write("  auth: X-ClipForge-Token required\n")
-    else:
-        sys.stderr.write(
-            "  auth: NONE — set CLIPFORGE_BRIDGE_TOKEN to require a shared-secret "
-            "header (see resolve/README.md)\n"
-        )
+    sys.stderr.write("  auth: X-ClipForge-Token required\n")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

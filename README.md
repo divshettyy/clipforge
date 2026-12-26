@@ -7,7 +7,8 @@
 **YouTube URL in, viral vertical clips out.** A local, self-hosted pipeline
 that downloads a YouTube video, transcribes it, picks the best moments, and
 renders burned-caption 9:16 clips — then lets you refine each one with plain
-English, push it into DaVinci Resolve, or upload it straight to YouTube.
+English, export it, or upload it straight to YouTube. No paid editor needed:
+the ffmpeg render is the final product, not a draft for another tool.
 
 > Built as a local alternative to opus.pro / submagic / klap.app style tools —
 > same core loop (download → transcribe → auto-clip → caption → export), but
@@ -29,8 +30,8 @@ Point it at a YouTube URL and it runs one pipeline per job:
 
 all driven from a single-page web UI with live status polling. Each rendered
 clip can then be edited with a natural-language instruction ("make the hook
-shorter", "switch to the Hormozi caption style"), re-rendered, pushed to
-DaVinci Resolve, or uploaded to YouTube — without leaving the UI.
+shorter", "switch to the Hormozi caption style"), re-rendered, exported, or
+uploaded to YouTube — without leaving the UI.
 
 ## Features
 
@@ -52,8 +53,10 @@ DaVinci Resolve, or uploaded to YouTube — without leaving the UI.
 - **One-click "Make viral"** autopilot presets (viral / Hormozi / clean).
 - **SEO metadata generator** — YouTube Shorts title/description/tags tuned to
   a goal (funnel / growth / monetisation).
-- **DaVinci Resolve push** — send clips straight into a Resolve timeline
-  (WSL2 → Windows bridge).
+- **Optional legacy Resolve push** — off the main flow and not required;
+  if you already use DaVinci Resolve, clips can be sent to its timeline via
+  a token-authenticated local bridge (`resolve/README.md`). Free-editor
+  export (Kdenlive/Shotcut MLT, EDL/FCPXML) is on the roadmap.
 - **YouTube upload** — resumable upload via the YouTube Data API v3.
 - Parallel rendering with live progress, SRT/ASS caption export, thumbnail
   generator and per-job clip editing.
@@ -68,7 +71,7 @@ DaVinci Resolve, or uploaded to YouTube — without leaving the UI.
 | Face tracking | ONNX Runtime (Ultraface RFB-320) |
 | LLM (highlights, NL edit, SEO, assists) | Claude (via Claude Code CLI subscription, or the `anthropic` SDK) |
 | Frontend | Single-file vanilla JS/HTML/CSS (`static/index.html`) |
-| Integrations | DaVinci Resolve (scripting bridge), YouTube Data API v3 |
+| Integrations | YouTube Data API v3; optional legacy DaVinci Resolve bridge |
 
 ## Prerequisites
 
@@ -78,8 +81,8 @@ DaVinci Resolve, or uploaded to YouTube — without leaving the UI.
   - the `claude` CLI on `PATH` and an active Claude subscription (default,
     no API key needed), **or**
   - an Anthropic API key, if you set `CLIPFORGE_LLM=api`
-- Optional: DaVinci Resolve (Windows) for the Resolve push feature; a Google
-  Cloud OAuth client for YouTube upload (see `youtube/SETUP.md`)
+- Optional: a Google Cloud OAuth client for YouTube upload (see
+  `youtube/SETUP.md`). DaVinci Resolve is **not** required.
 
 ## Install
 
@@ -107,9 +110,10 @@ cp .env.example .env
 | `CLIPFORGE_LLM` | LLM backend: `cli` (local Claude Code CLI, no API key) or `api` (Anthropic SDK, pay-per-token) | `cli` |
 | `ANTHROPIC_API_KEY` | Anthropic API key — only read when `CLIPFORGE_LLM=api` | *(empty)* |
 | `CLIPFORGE_MODEL` | Claude model id used by both backends | `claude-opus-4-8` |
-| `CLIPFORGE_WIN_HOST` | Windows host IP, as seen from WSL2, for the Resolve bridge | `172.20.16.1` |
+| `CLIPFORGE_WIN_HOST` | Windows host IP for the optional legacy Resolve bridge; blank = auto-detect (WSL2 gateway, else loopback) | *(auto)* |
 | `CLIPFORGE_RESOLVE_PORT` | Port the Resolve bridge listens on (Windows side) | `8765` |
-| `CLIPFORGE_WIN_SHARE` | WSL path to the Windows-visible drop folder used to hand clips to Resolve | `/mnt/c/Users/Public/ClipForge` |
+| `CLIPFORGE_WIN_SHARE` | WSL path to the Windows-visible drop folder for the legacy Resolve push | `/mnt/c/Users/Public/ClipForge` |
+| `CLIPFORGE_BRIDGE_TOKEN` | Shared secret the legacy Resolve bridge requires on every request (same value both sides) | *(required for bridge)* |
 
 `config.py` auto-loads `.env` from the project root on import. Values already
 set in your shell environment take precedence over the file. **Never commit
@@ -138,8 +142,8 @@ Open **http://127.0.0.1:8800/**. A fresh checkout starts without media jobs. Cre
    - run a one-click autopilot preset, or
    - export it to another aspect ratio, grab SRT/ASS captions, or generate a
      thumbnail.
-4. Generate SEO metadata for the clip, then push it to DaVinci Resolve or
-   upload it directly to YouTube from the same card.
+4. Generate SEO metadata for the clip, then export it or upload it directly
+   to YouTube from the same card.
 
 ### HTTP API
 
@@ -159,7 +163,7 @@ Open **http://127.0.0.1:8800/**. A fresh checkout starts without media jobs. Cre
 - `GET /api/autopilot` → preset list (viral | hormozi | clean)
 - `POST /api/jobs/{id}/clips/{slug}/autopilot` `{"preset"?}`
 - `GET /api/assets` → available LUTs, music, b-roll, caption styles, aspects
-- `POST /api/jobs/{id}/resolve` `{"slugs"?}` — push clips to DaVinci Resolve
+- `POST /api/jobs/{id}/resolve` `{"slugs"?}` — optional legacy push to DaVinci Resolve
 - `POST /api/jobs/{id}/clips/{slug}/youtube` `{"title"?,"description"?,"tags"?,"privacy"?}`
 
 The server imports the pipeline/editor/youtube/resolve modules lazily — if one
@@ -175,7 +179,7 @@ only the affected endpoint returns `503`.
 - `editor/nl_edit.py` — natural-language clip editing via the shared LLM backend.
 - `llm.py` — shared Claude backend (CLI subscription or API SDK).
 - `youtube/upload.py` — YouTube Data API v3 resumable upload (`youtube/SETUP.md`).
-- `resolve/` — DaVinci Resolve bridge + push client (`resolve/README.md`).
+- `resolve/` — optional legacy DaVinci Resolve bridge + push client (`resolve/README.md`).
 - `config.py` — shared constants and paths; import from here, don't hardcode.
 - `data/jobs/<job_id>/` — per-job working dir (gitignored).
 - `static/index.html` — single-file vanilla-JS UI.
@@ -183,19 +187,22 @@ only the affected endpoint returns `503`.
 
 ## Roadmap
 
-- [ ] Automated test coverage beyond the end-to-end smoke script
+- [x] Automated unit tests (`tests/`, run in CI) plus an offline demo render
+- [x] CI pipeline (unit tests + offline render artifact on push)
+- [ ] Free-editor export pack (Kdenlive/Shotcut MLT, EDL/FCPXML; CapCut experimental)
+- [ ] Sentence-aware clip boundaries from word timestamps (never mid-sentence)
 - [ ] Dockerfile / one-command setup (currently assumes a local Python + ffmpeg env)
 - [ ] Batch job queue / multi-video playlists
 - [ ] Pluggable transcription/LLM backends beyond Whisper + Claude
-- [ ] CI pipeline (lint + smoke test on push)
 
 ## Known limitations
 
 - Single-machine, single-user design — no auth, no multi-tenant job isolation.
-- DaVinci Resolve push assumes a specific WSL2 → Windows host setup; see
-  `resolve/README.md` for the bridge requirements.
-- `run_smoke.py` is an informal end-to-end smoke test (downloads a real video),
-  not a unit test suite.
+- The optional legacy DaVinci Resolve push assumes a WSL2 → Windows host
+  setup; the bridge binds loopback and requires a token by default, and
+  WSL2 NAT needs an explicit wider bind — see `resolve/README.md`.
+- `run_smoke.py` is an informal end-to-end smoke test (downloads a real
+  video); the hermetic unit tests live in `tests/`.
 
 ## License
 

@@ -42,15 +42,49 @@ def _default_venv_py() -> str:
 # defaults to a project-local path if present, else the active Python.
 VENV_PY = _default_venv_py()
 
-# WSL2 -> Windows host (DaVinci Resolve bridge)
-WIN_HOST_IP = os.environ.get("CLIPFORGE_WIN_HOST", "172.20.16.1")
+# WSL2 -> Windows host (optional legacy Resolve bridge). No hardcoded IP:
+# under WSL2 NAT the Windows host is the default-route gateway, which changes
+# between machines/reboots, so detect it; mirrored networking and non-WSL
+# runs reach the bridge on loopback. CLIPFORGE_WIN_HOST overrides.
+
+
+def _detect_win_host(route_text=None, osrelease=None):
+    """Windows host address as seen from WSL, or 127.0.0.1 when not WSL2 NAT."""
+    if osrelease is None:
+        try:
+            with open("/proc/sys/kernel/osrelease", encoding="utf-8") as f:
+                osrelease = f.read()
+        except OSError:
+            osrelease = ""
+    if "microsoft" not in osrelease.lower() and "wsl" not in osrelease.lower():
+        return "127.0.0.1"
+    if route_text is None:
+        try:
+            with open("/proc/net/route", encoding="utf-8") as f:
+                route_text = f.read()
+        except OSError:
+            return "127.0.0.1"
+    for line in route_text.splitlines()[1:]:
+        fields = line.split()
+        # Destination 00000000 = default route; Gateway is little-endian hex.
+        if len(fields) >= 3 and fields[1] == "00000000" and fields[2] != "00000000":
+            try:
+                raw = bytes.fromhex(fields[2])
+            except ValueError:
+                continue
+            if len(raw) == 4:
+                return ".".join(str(b) for b in reversed(raw))
+    return "127.0.0.1"
+
+
+WIN_HOST_IP = os.environ.get("CLIPFORGE_WIN_HOST") or _detect_win_host()
 RESOLVE_BRIDGE_PORT = int(os.environ.get("CLIPFORGE_RESOLVE_PORT", "8765"))
 # Windows-visible drop folder (WSL path to C:\Users\Public\ClipForge)
 WIN_SHARE_DIR = os.environ.get("CLIPFORGE_WIN_SHARE", "/mnt/c/Users/Public/ClipForge")
-# Optional shared secret for the Resolve bridge (resolve/bridge_server.py), which
-# binds 0.0.0.0 so WSL can reach the Windows host. Set the same value in the
-# bridge's environment to require it on every request. Empty = no auth (legacy
-# behaviour), matching the bridge's own default.
+# Shared secret for the optional legacy Resolve bridge
+# (resolve/bridge_server.py). Required by the bridge: set the same value in
+# the bridge's environment; empty means the bridge will not start and the
+# client sends no token header (push will be rejected).
 RESOLVE_BRIDGE_TOKEN = os.environ.get("CLIPFORGE_BRIDGE_TOKEN", "")
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
