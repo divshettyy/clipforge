@@ -92,6 +92,9 @@ CLAUDE_MODEL = os.environ.get("CLIPFORGE_MODEL", "claude-opus-4-8")
 # LLM backend: "cli" = local Claude Code CLI on your subscription (no API credits),
 # "api" = anthropic SDK with ANTHROPIC_API_KEY (pay-per-token).
 LLM_BACKEND = os.environ.get("CLIPFORGE_LLM", "cli")
+# Boundary verifier: opt-in (CLIPFORGE_BOUNDARY_VERIFIER=1), one extra
+# model call per clip; demotes clips that start/end abruptly.
+BOUNDARY_VERIFIER = os.environ.get("CLIPFORGE_BOUNDARY_VERIFIER", "") == "1"
 
 
 def require_tool(name: str, hint: str = "") -> str:

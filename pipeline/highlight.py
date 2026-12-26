@@ -11,9 +11,9 @@ if _ROOT not in sys.path:
 import config
 
 try:
-    from . import boundaries
+    from . import boundaries, verifier
 except ImportError:  # run as a top-level module inside pipeline/
-    from pipeline import boundaries
+    from pipeline import boundaries, verifier
 
 
 def _mmss(t: float) -> str:
@@ -444,6 +444,8 @@ def pick_highlights(job_dir: str, n: int = 6, guidance: str = "") -> list:
 
     # Rank best-first by predicted virality.
     clips.sort(key=lambda c: c.get("score", 0), reverse=True)
+    if config.BOUNDARY_VERIFIER:
+        verifier.verify_clips(clips, transcript, llm.complete)
     clips = _drop_overlaps(clips)[:max(1, int(n))]
 
     out_path = os.path.join(job_dir, "clips.json")

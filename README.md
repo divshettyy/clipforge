@@ -56,7 +56,12 @@ uploaded to YouTube — without leaving the UI.
 - **Optional legacy Resolve push** — off the main flow and not required;
   if you already use DaVinci Resolve, clips can be sent to its timeline via
   a token-authenticated local bridge (`resolve/README.md`). Free-editor
-  export (Kdenlive/Shotcut MLT, EDL/FCPXML) is on the roadmap.
+  export (Kdenlive/Shotcut MLT, EDL/FCPXML) is available; CapCut draft
+  export is an experimental, disabled guard only (no writer) — see
+  `docs/trim-verifier-capcut.md`.
+- **Boundary verifier + trim/nudge** — opt-in verifier demotes clips that
+  start/end abruptly; nudge cuts by 0.1s or extend to the sentence end
+  (`docs/trim-verifier-capcut.md`).
 - **YouTube upload** — resumable upload via the YouTube Data API v3.
 - Parallel rendering with live progress, SRT/ASS caption export, thumbnail
   generator and per-job clip editing.
@@ -189,7 +194,10 @@ only the affected endpoint returns `503`.
 
 - [x] Automated unit tests (`tests/`, run in CI) plus an offline demo render
 - [x] CI pipeline (unit tests + offline render artifact on push)
-- [ ] Free-editor export pack (Kdenlive/Shotcut MLT, EDL/FCPXML; CapCut experimental)
+- [x] Free-editor export (Kdenlive/Shotcut MLT, EDL/FCPXML)
+- [x] Boundary verifier + trim/nudge UI/API
+- [ ] CapCut draft export (experimental guard only, disabled; blocked on
+  pinned version + sanitised fixture + Windows open-test)
 - [ ] Sentence-aware clip boundaries from word timestamps (never mid-sentence)
 - [ ] Dockerfile / one-command setup (currently assumes a local Python + ffmpeg env)
 - [ ] Batch job queue / multi-video playlists
