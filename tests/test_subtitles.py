@@ -60,7 +60,8 @@ class WriteSrt(unittest.TestCase):
             with open(os.path.join(d, "transcript.json"), "w") as f:
                 json.dump({"segments": [{"words": words}]}, f)
             p = subtitles.write_srt(d, {"start": 10, "end": 14, "slug": "t"})
-            blocks = open(p, encoding="utf-8").read().strip().split("\n\n")
+            with open(p, encoding="utf-8") as source:
+                blocks = source.read().strip().split("\n\n")
         self.assertEqual(len(blocks), 3)
         prev_end = -1
         for n, b in enumerate(blocks, 1):
